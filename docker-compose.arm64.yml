@@ -14,7 +14,6 @@ services:
       - QEMU_PRESERVE_ARGV0=1
     command: --uninstall qemu-x86_64,qemu-i386 --install amd64,386
     restart: "no"
-    exclude_from_hc: true
 
   skoda:
     image: ghcr.io/rit-vitkubot/skoda-multimedialni-svet:latest
