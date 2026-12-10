@@ -1,0 +1,24 @@
+# Coolify: New Resource -> Public/Private Repository -> Build Pack "Docker Compose".
+# Coolify fills SERVICE_FQDN_SKODA_3000 (domain -> port 3000) and generates
+# SERVICE_PASSWORD_SKODA (login password, user "skoda").
+# Locally: docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+services:
+  skoda:
+    build: .
+    environment:
+      - SERVICE_FQDN_SKODA_3000
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Prague
+      - CUSTOM_USER=${CUSTOM_USER:-skoda}
+      - PASSWORD=${SERVICE_PASSWORD_SKODA:-}
+      # optional: different mirror of the CD dump / checksum of the .7z
+      - CD_URL=${CD_URL:-https://herniarchiv.cz/inventory/_frame/files/16794/HH09089.7z}
+      - CD_SHA256=${CD_SHA256:-}
+    volumes:
+      - skoda-config:/config
+    shm_size: "512m"
+    restart: unless-stopped
+
+volumes:
+  skoda-config:

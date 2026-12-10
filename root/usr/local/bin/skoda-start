@@ -1,0 +1,70 @@
+#!/bin/bash
+# Multimediální svět Škoda auto (CD-ROM 1997) under Wine, 800x600 virtual desktop.
+# Restarts automatically when the program exits (Alt+F4 / Konec).
+export WINEPREFIX=${WINEPREFIX:-/config/wine} WINEARCH=win32 WINEDEBUG=${WINEDEBUG:--all}
+export SKODA_CD=${SKODA_CD:-/config/cd}
+CD=$SKODA_CD
+
+# First start: download and prepare the CD, with a visible progress window.
+while [ ! -f "$CD/.ready" ]; do
+  xterm -geometry 100x30+0+0 -fa Monospace -fs 10 -T "Příprava CD" \
+    -e bash -c 'echo "Stahuji a připravuji CD Multimediální svět Škoda auto (jen při prvním spuštění, pár minut)..."; echo; skoda-prepare-cd 2>&1 | tee /config/prepare.log; echo; [ -f "$SKODA_CD/.ready" ] || { echo "CHYBA - zkusím znovu za 60 s"; sleep 60; }'
+done
+
+if [ ! -f "$WINEPREFIX/.skoda-ready" ]; then
+  # no Mono/Gecko install prompts (not needed, and nobody is there to click them)
+  WINEDLLOVERRIDES="mscoree,mshtml=" wineboot -i
+  wineserver -w
+  # CD as drive D: (type cdrom)
+  ln -sfn "$CD" "$WINEPREFIX/dosdevices/d:"
+  wine reg add 'HKLM\Software\Wine\Drives' /v 'd:' /d cdrom /f
+  # Registry settings the CD itself would write via "regedit /s ..."
+  for f in mciavi.txt superscp.txt Install/supersc.reg; do
+    [ -f "$CD/$f" ] && wine regedit /S "$(winepath -w "$CD/$f")"
+  done
+  # Windows 95 behaviour; Wine's built-in WinG instead of the native copy the
+  # CD puts into C:\windows\system.
+  wine reg add 'HKCU\Software\Wine' /v Version /d win95 /f
+  for d in wing wing32 msvcrt; do
+    wine reg add 'HKCU\Software\Wine\DllOverrides' /v $d /d builtin /f
+  done
+  wineserver -w
+  touch "$WINEPREFIX/.skoda-ready"
+fi
+
+# On every start the CD shows 2x "Cannot run regedit.exe" (16-bit WinExec of
+# regedit fails under Wine; the registry is already imported above) and two
+# false alarms "Your PC does not support WAVEAUDIO / DIGITALVIDEO" (ToolBook's
+# device check doesn't recognise Wine's MCI drivers; sound and video work).
+# Confirm those dialogs automatically during the first 2 minutes.
+# Inside Wine's virtual desktop the boxes are child windows that can't get X
+# focus, so click their OK button (bottom centre) instead of pressing Enter.
+dismiss_startup_dialogs() {
+  local end=$((SECONDS + 180)) line x y w h
+  while [ $SECONDS -lt $end ]; do
+    sleep 2
+    # mapped message boxes of the app: title "Error" or blank, narrower than 450 px
+    xwininfo -root -tree 2>/dev/null \
+      | grep -E '"(Error|  )": \("(tb50run|winevdm)\.exe"' \
+      | awk '{print $1, $(NF-1)}' | while read -r id line; do
+        xwininfo -id "$id" 2>/dev/null | grep -q 'IsViewable' || continue
+        w=${line%%x*}; line=${line#*x}; h=${line%%+*}; line=${line#*+}
+        x=${line%%+*}; y=${line#*+}
+        [ "$w" -lt 450 ] && [ "$h" -gt 60 ] || continue
+        xdotool mousemove $((x + w / 2)) $((y + h - 28)) click 1
+        sleep 1
+      done
+  done
+}
+
+cd "$CD"
+while true; do
+  [ -f /config/pause ] && { sleep 5; continue; }
+  dismiss_startup_dialogs &
+  # SKODA.exe is a ToolBook stub that WinExec's "TB50" and dies on Wine's
+  # return code; start the ToolBook 5 runtime from the CD with the book directly.
+  wine explorer /desktop=Skoda,800x600 'D:\TB50RUN.EXE' 'D:\SKODA.exe'
+  wineserver -w
+  kill %1 2>/dev/null
+  sleep 1
+done

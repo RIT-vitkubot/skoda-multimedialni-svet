@@ -1,0 +1,57 @@
+#!/bin/bash
+# Downloads the CD image from Herní archiv (HH09089) on first start and prepares
+# it for Wine: Redump .bin -> ISO -> files, Indeo 3.2 videos -> MS Video 1
+# (Wine has no Indeo decoder). Result: $CD (file tree), marker $CD/.ready
+set -euo pipefail
+
+CD=${SKODA_CD:-/config/cd}
+WORK=${SKODA_WORK:-/config/tmp}
+URL=${CD_URL:-https://herniarchiv.cz/inventory/_frame/files/16794/HH09089.7z}
+
+[ -f "$CD/.ready" ] && exit 0
+
+log() { echo "[skoda-prepare-cd] $*"; }
+rm -rf "$WORK" "$CD"
+mkdir -p "$WORK" "$CD"
+
+log "downloading $URL (~670 MB)"
+curl -fL --retry 5 --retry-delay 10 -o "$WORK/cd.7z" "$URL"
+if [ -n "${CD_SHA256:-}" ]; then
+  echo "$CD_SHA256  $WORK/cd.7z" | sha256sum -c -
+fi
+
+log "extracting dump"
+7z x -y -o"$WORK" "$WORK/cd.7z" '-x!*.scram' >/dev/null
+rm -f "$WORK/cd.7z"
+BIN=$(find "$WORK" -iname '*.bin' | head -1)
+[ -n "$BIN" ] || { log "no .bin in the archive"; exit 1; }
+
+log "converting $(basename "$BIN") (MODE1/2352) to ISO"
+python3 - "$BIN" "$WORK/cd.iso" <<'EOF'
+import sys
+src, dst = open(sys.argv[1], 'rb'), open(sys.argv[2], 'wb')
+while True:
+    sector = src.read(2352)
+    if not sector:
+        break
+    dst.write(sector[16:16 + 2048])
+EOF
+rm -f "$BIN"
+
+log "extracting ISO"
+7z x -y -o"$CD" "$WORK/cd.iso" >/dev/null
+rm -rf "$WORK"
+
+log "re-encoding Indeo videos to MS Video 1"
+find "$CD" -iname '*.avi' | while read -r f; do
+  codec=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$f" || true)
+  case "$codec" in
+    indeo*)
+      ffmpeg -nostdin -v error -y -i "$f" -map 0 -c:v msvideo1 -pix_fmt rgb555le -c:a copy "$f.tmp.avi"
+      mv "$f.tmp.avi" "$f"
+      log "  $(basename "$f")";;
+  esac
+done
+
+touch "$CD/.ready"
+log "done"

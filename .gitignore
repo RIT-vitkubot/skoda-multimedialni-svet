@@ -1,0 +1,6 @@
+config/
+cd/
+*.7z
+*.iso
+*.bin
+*.log
