@@ -15,6 +15,14 @@ O CD: [Propagační adventura od Škodovky, aneb „Neruš mé kruhy!“](https:
 
 Zvuk: v levém postranním panelu KasmVNC zapni reproduktor.
 
+### Server s ARM procesorem (Oracle/Ampere, Hetzner CAX, Raspberry Pi…)
+
+Stejně jako výše, jen v nastavení resource změň **Docker Compose Location** na `/docker-compose.arm64.yml`.
+
+- Použije se hotový image `ghcr.io/rit-vitkubot/skoda-multimedialni-svet` (x86) a běží přes emulaci **qemu**. Hra je 32bitový x86 kód pro Windows, nativně na ARMu nepoběží.
+- Pomocná služba `binfmt` (oficiální `tonistiigi/binfmt`, běží jednorázově a `privileged`) zaregistruje qemu v jádře hostitele. Bez ní Docker x86 image nespustí. Po restartu serveru se registrace ztratí, ale při dalším startu stacku se provede znovu.
+- Je to pomalejší než na x86: první start (stažení a převod videí pod emulací) může trvat 10–20 minut, pak je to hratelné. Počítej aspoň se 2 jádry.
+
 ## Spuštění lokálně (Docker)
 
 ```sh

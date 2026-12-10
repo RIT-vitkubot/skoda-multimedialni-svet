@@ -1,0 +1,40 @@
+# ARM64 servers (Ampere/Oracle/Hetzner CAX, Raspberry Pi...).
+# Coolify: Build Pack "Docker Compose", Docker Compose Location: /docker-compose.arm64.yml
+#
+# The game is 32-bit x86 Windows code, so the prebuilt amd64 image runs through
+# qemu user emulation. The one-shot "binfmt" service registers qemu for x86/x86-64
+# binaries in the host kernel (needs privileged; lost on host reboot, re-done on
+# every deploy/start of this stack). PRESERVE_ARGV0 is required, Wine's loader
+# fails ("could not exec the wine loader") without it.
+services:
+  binfmt:
+    image: tonistiigi/binfmt:latest
+    privileged: true
+    environment:
+      - QEMU_PRESERVE_ARGV0=1
+    command: --uninstall qemu-x86_64,qemu-i386 --install amd64,386
+    restart: "no"
+    exclude_from_hc: true
+
+  skoda:
+    image: ghcr.io/rit-vitkubot/skoda-multimedialni-svet:latest
+    platform: linux/amd64
+    depends_on:
+      binfmt:
+        condition: service_completed_successfully
+    environment:
+      - SERVICE_FQDN_SKODA_3000
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Prague
+      - CUSTOM_USER=${CUSTOM_USER:-skoda}
+      - PASSWORD=${SERVICE_PASSWORD_SKODA:-}
+      - CD_URL=${CD_URL:-https://herniarchiv.cz/inventory/_frame/files/16794/HH09089.7z}
+      - CD_SHA256=${CD_SHA256:-}
+    volumes:
+      - skoda-config:/config
+    shm_size: "512m"
+    restart: unless-stopped
+
+volumes:
+  skoda-config:
